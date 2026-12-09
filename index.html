@@ -272,7 +272,7 @@ details.course[open] summary::after{transform:rotate(225deg);margin-top:4px}
 .err{margin:0;color:var(--c-examen);font-size:14px}
 
 /* pestañas */
-.tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:10;display:grid;grid-template-columns:repeat(4,1fr);width:min(420px,calc(100% - 32px));padding:6px;border-radius:26px;background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);box-shadow:0 0 0 .5px var(--sep) inset,0 10px 30px rgba(0,0,0,.12)}
+.tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:10;display:grid;grid-template-columns:repeat(5,1fr);width:min(480px,calc(100% - 32px));padding:6px;border-radius:26px;background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);box-shadow:0 0 0 .5px var(--sep) inset,0 10px 30px rgba(0,0,0,.12)}
 .tabs button{border:0;background:none;border-radius:20px;padding:7px 0 6px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10.5px;font-weight:600;color:var(--fg2)}
 .tabs svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .tabs button[aria-selected="true"]{color:var(--accent);background:color-mix(in oklab,var(--accent) 12%,transparent)}
@@ -353,6 +353,39 @@ select.sel{border:0;background:var(--fill);border-radius:8px;padding:5px 8px;fon
 @media (min-width:700px) and (min-height:501px){.fab{bottom:calc(14px + env(safe-area-inset-bottom,0px));right:max(16px,calc(50% - 210px - 70px))}}
 .ev.xs{white-space:nowrap}.ev.xs .tt{flex:0 1 auto;min-width:0}.ev.xs .tm{flex:none;opacity:.8}
 #nKinds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
+/* exámenes */
+.es{display:flex;flex-direction:column;gap:18px}
+body.wide .es{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.es-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.es-h h3{margin:0;font-size:17px}.es-h>span{color:var(--fg2);font-size:14px}
+.es-note{margin:0;color:var(--fg2);font-size:14px}.es-note b{color:var(--fg)}
+.es-it .tx{display:flex;flex-direction:column;gap:1px;font-weight:600}
+.es-k{font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--k)}
+.es-it.miss{opacity:.6}.es-it.miss .tx{text-decoration:line-through}
+.es-no{border:0;border-radius:999px;background:var(--fill);color:var(--fg2);font-size:13px;font-weight:600;padding:6px 12px}
+.es-subs{display:flex;flex-direction:column;gap:10px}
+.es-sub{display:flex;flex-direction:column;gap:5px;border:0;text-align:left;border-radius:14px;padding:12px 14px;background:color-mix(in oklab,var(--k) 9%,var(--card));box-shadow:0 0 0 .5px var(--sep) inset}
+.es-nm{font-weight:700}.es-sub small{color:var(--fg2);font-size:13px}
+.es-st{font-weight:600;font-size:14.5px;color:#248A3D}.es-st[data-l="justo"]{color:#C77700}.es-st[data-l="tarde"]{color:var(--c-examen)}
+.es-sub .bar{display:block;width:100%}
+.es-cal{display:flex;flex-direction:column}
+.es-cr{display:flex;gap:12px;align-items:center;padding:8px 0;border-top:.5px solid var(--sep)}.es-cr:first-child{border-top:0}
+.es-cr.past,.es-cr.off{opacity:.45}
+.es-d{width:86px;flex:none;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}.es-d small,.es-n small{display:block;font-weight:500;color:var(--fg2);font-size:12.5px}
+.es-n{flex:1;min-width:0;font-weight:600;border-left:3px solid var(--k);padding-left:10px}
+.es-ask{border:1.5px solid color-mix(in oklab,var(--k,var(--accent)) 50%,transparent)}.es-ask>span{color:var(--fg2);font-size:15px}
+.es-btns{display:flex;flex-direction:column;gap:8px}.es-btns .cta{padding:12px;font-size:16px}
+.es-link,.es-back{border:0;background:none;color:var(--accent);font-size:15px;font-weight:600;padding:0}
+.es-back{align-self:flex-start;font-size:16px}
+.es-dh{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.es-sel{display:inline-flex;align-items:center;gap:6px;text-transform:none;letter-spacing:0;font-weight:500}
+.es-sel select{border:0;background:var(--fill);border-radius:8px;padding:4px 6px;font-size:13px;color:var(--fg)}
+.es-dot{width:12px;height:12px;border-radius:50%;background:var(--k);flex:none}
+.es-ta{width:100%;border:0;background:none;font:16px var(--f);color:var(--fg);padding:12px 16px;resize:vertical;min-height:150px}
+.es-date{border:0;background:var(--fill);border-radius:8px;padding:5px 8px;font-size:15px;color:var(--fg);font-family:var(--f)}
+.es-del{color:var(--c-examen)}
+.es-cap{padding:4px 0}.es-cap .stp output{min-width:86px}
+.es-mini .dnotes{gap:8px}
 </style>
 </head>
 <body>
@@ -377,6 +410,7 @@ select.sel{border:0;background:var(--fill);border-radius:8px;padding:5px 8px;fon
 <nav class="tabs" id="tabs" hidden aria-label="Secciones" role="tablist">
   <button role="tab" data-t="hoy" aria-selected="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Hoy</button>
   <button role="tab" data-t="sem" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Semana</button>
+  <button role="tab" data-t="estudio" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7M9 11.5h5"/></svg>Exámenes</button>
   <button role="tab" data-t="agenda" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>Agenda</button>
   <button role="tab" data-t="ajustes" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>Ajustes</button>
 </nav>
@@ -386,6 +420,7 @@ select.sel{border:0;background:var(--fill);border-radius:8px;padding:5px 8px;fon
 <script src="engine.js"></script>
 <script src="tools.js"></script>
 <script src="app.js"></script>
+<script src="estudio.js"></script>
 <script>
 /* versión nueva: el service worker la instala y la app se recarga sola una vez (los datos no se tocan) */
 if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let done=false;

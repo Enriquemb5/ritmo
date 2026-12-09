@@ -534,7 +534,9 @@ function render(top){
   $('#tabs').hidden=false;$('#fab').hidden=!(view.tab==='hoy'||view.tab==='agenda');$$('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===view.tab));
   document.body.classList.toggle('wide',cols()>1);
   const y=window.scrollY;
-  const html=view.tab==='hoy'?viewHoy():view.tab==='sem'?viewSem():view.tab==='agenda'?viewAgenda():viewAjustes();
+  const ES=typeof Estudio!=='undefined'?Estudio:null;
+  let html=view.tab==='hoy'?viewHoy():view.tab==='sem'?viewSem():view.tab==='agenda'?viewAgenda():view.tab==='estudio'&&ES?ES.view():viewAjustes();
+  if(view.tab==='hoy'&&ES&&sameDay(view.sel,now)){const k=ES.card();if(k)html=html.replace('</header>','</header>'+k)}
   $('#app').innerHTML=`<main class="wrap scr${top?' screen-in':''}" id="main">${html}</main>`;
   if(top)window.scrollTo(0,0);else window.scrollTo(0,y);
 }
@@ -634,6 +636,7 @@ document.addEventListener('click',async e=>{
     if(t.hasAttribute('data-pastecode')){const err=importCode($('#codeIn').value||'');if(err){toast(err);return}toast(`${ob.d.custom.length} asignaturas añadidas`);ob.hist.push(ob.step);ob.step=nextVis(ob.step,1);return renderOB(true)}
     return;
   }
+  if(typeof Estudio!=='undefined'&&t.dataset.es&&Estudio.click(t))return;
   if(t.closest('#tabs')&&t.dataset.t){if(t.dataset.t==='hoy'&&view.tab==='hoy'){view.sel=sod(now);render(true);return}view.tab=t.dataset.t;render(true);return}
   if(t.id==='fab'){openNote(view.tab==='agenda'?'tarea':'tarea');return}
   if(t.dataset.quick){openNote(t.dataset.quick);return}

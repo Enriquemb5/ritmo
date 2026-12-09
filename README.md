@@ -17,6 +17,15 @@ Tu semana en orden. Ritmo monta tu rutina a partir de tus clases de TeamUp, tu t
 - `data/teamup/<id>.json`: las clases de cada calendario. La acción **Sincronizar TeamUp** (`.github/workflows/sync-teamup.yml`) las descarga cada mañana y guarda los cambios. También se puede lanzar a mano desde la pestaña **Actions**.
 - Tu rutina y tus notas se guardan en tu dispositivo. Nada personal se sube al repositorio.
 
+### Exámenes
+
+La pestaña **Exámenes** (`estudio.js`) monta un plan de estudio sin IA. Pones cada asignatura con su examen, su recuperación, su dificultad y sus temas.
+- Cada día te dice qué toca. Lo marcas hecho o «No lo hice».
+- Lo que no haces pasa a otro día y el resto se reorganiza solo, a ritmo constante hasta cada examen.
+- Hay repaso espaciado cada 3 temas, ejercicios tipo examen, y un simulacro con repaso general el día antes.
+- Se guarda en el dispositivo (`ritmo-estudio`).
+- El plan se puede pasar entre dispositivos con un código o con un enlace `#examenes=…`.
+
 ### Añadir otro calendario de TeamUp (otros grados)
 
 TeamUp no deja que otras webs lean sus calendarios desde el navegador, así que cada calendario se descarga aquí, en el repositorio:
