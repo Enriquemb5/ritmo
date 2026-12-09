@@ -152,7 +152,9 @@ function refreshToday(){const t=today();delete S.frozen[t];const p=plan({refresh
 const enc=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o))));
 function decode(str){
   let s=String(str||'').trim();const i=s.indexOf(CODE);if(i>=0)s=s.slice(i+CODE.length);
-  s=s.replace(/\s+/g,'').replace(/-/g,'+').replace(/_/g,'/');
+  const h=s.indexOf('#examenes=');if(h>=0)s=s.slice(h+10);
+  // fuera espacios, saltos y caracteres invisibles que cuelan algunos teclados al pegar
+  s=s.replace(/[^A-Za-z0-9+/=_-]/g,'').replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';
   try{const o=JSON.parse(decodeURIComponent(escape(atob(s))));if(!o||!Array.isArray(o.subjects))return null;return o}catch(e){return null}
 }
 function adopt(o){
