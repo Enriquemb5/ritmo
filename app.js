@@ -66,7 +66,22 @@ const Store={mode:'local',sb:null,user:null,cb:null,
     if(!data.session)throw new Error('confirm');this.user=data.session.user;this.mode='cloud';
     const loc=this.local().filter(n=>String(n.id).startsWith('n'));
     if(loc.length)await this.sb.from('notas').insert(loc.map(({id,...n})=>({...n,alert:n.alert===''||n.alert==null?null:n.alert,user_id:this.uid})));
-    const c=await this.loadCfg();if(c){cfg=normCfg(c);await loadCat(teamupId(cfg.teamup));rebuild()}await this.pull()},
+    const c=await this.loadCfg();if(c){cfg=normCfg(c);await loadCat(teamupId(cfg.teamup));rebuild()}await this.loadEstudio();await this.pull()},
+  /* plan de exámenes: se guarda entero en perfiles.estudio; gana el más reciente (campo t) */
+  _et:null,
+  saveEstudio(st){if(this.mode!=='cloud')return;clearTimeout(this._et);this._et=setTimeout(async()=>{
+    try{const {data,error}=await this.sb.from('perfiles').update({estudio:st}).eq('user_id',this.uid).select('user_id');
+      if(!error&&(!data||!data.length)&&cfg)await this.sb.from('perfiles').upsert({user_id:this.uid,cfg,estudio:st,updated_at:new Date().toISOString()})}catch(e){}},600)},
+  async loadEstudio(){if(this.mode!=='cloud'||typeof Estudio==='undefined')return false;
+    try{const {data,error}=await this.sb.from('perfiles').select('estudio').eq('user_id',this.uid).maybeSingle();if(error)throw error;
+      const cloud=data&&data.estudio,loc=Estudio._state();
+      if(cloud&&(!loc||(cloud.t||0)>(loc.t||0)))return Estudio.setState(cloud);
+      if(loc&&(!cloud||(loc.t||0)>(cloud.t||0)))this.saveEstudio(loc)}catch(e){}return false},
+  /* al volver a la app: trae lo que hayas cambiado en otro dispositivo */
+  async syncAll(){if(this.mode!=='cloud')return;
+    try{const {data}=await this.sb.from('perfiles').select('cfg').eq('user_id',this.uid).maybeSingle();
+      if(data&&data.cfg&&JSON.stringify(data.cfg)!==JSON.stringify(cfg)&&!ob){LS.set('ritmo-cfg',data.cfg);cfg=normCfg(data.cfg);await loadCat(teamupId(cfg.teamup));rebuild()}}catch(e){}
+    await this.loadEstudio();await this.pull();if(cfg&&!ob)render()},
   async resetPw(email){const {error}=await this.sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});if(error)throw error},
   async signOut(){if(this.sb)await this.sb.auth.signOut();this.user=null;this.mode='local'},
   async reset(){if(this.mode==='cloud'){await this.sb.from('notas').delete().eq('user_id',this.uid);await this.sb.from('perfiles').delete().eq('user_id',this.uid)}LS.del('ritmo-cfg');LS.del('ritmo-notas');notes=[]}
@@ -680,7 +695,7 @@ document.addEventListener('keydown',e=>{if(ob||view.tab!=='hoy'||e.target.matche
 const layoutKey=()=>cols()+'|'+(spanOpts()||[]).join(',');let lastCols=null;window.addEventListener('resize',()=>{const c=layoutKey();if(c!==lastCols&&!ob&&cfg){lastCols=c;render()}});
 mqDark.addEventListener&&mqDark.addEventListener('change',applyTheme);
 const tick=()=>{const was=sameDay(view.sel,now);now=new Date();if(was)view.sel=sod(now);applyTheme();checkAlerts();if(!ob&&cfg&&$('#sheet').hidden&&!document.activeElement.matches('input,select,textarea'))render()};
-setInterval(tick,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();Store.pull().catch(()=>{})}});
+setInterval(tick,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();Store.syncAll().catch(()=>{})}});
 
 (async function boot(){
   applyTheme();
@@ -689,5 +704,5 @@ setInterval(tick,30000);document.addEventListener('visibilitychange',()=>{if(!do
   if(c){cfg=normCfg(c);await loadCat(teamupId(cfg.teamup))}
   else await loadCatalog((CALS[0]||{}).id);
   Store.watchNotes(a=>{notes=a;rebuild();if(!ob&&cfg)render()});
-  lastCols=layoutKey();render(true);checkAlerts();
+  lastCols=layoutKey();render(true);checkAlerts();if(Store.mode==='cloud')Store.loadEstudio().then(ch=>{if(ch)render()});
 })();

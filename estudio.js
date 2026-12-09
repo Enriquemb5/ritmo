@@ -14,7 +14,7 @@ const KL={tema:'Estudiar',repaso:'Repaso',ejercicios:'Ejercicios',simulacro:'Sim
 const blank=()=>({v:1,block:90,freeFrom:'',cap:{clase:1,finde:3,libre:5},days:{},subjects:[],done:{},miss:{},frozen:{}});
 const load=()=>{const s=LS.get(KEY,null);return s&&s.v?{...blank(),...s}:null};
 let S=load(),ui={mode:'main',sid:null},pend=null;
-const save=()=>LS.set(KEY,S);
+const save=()=>{S.t=Date.now();LS.set(KEY,S);if(typeof Store!=='undefined'&&Store.saveEstudio)Store.saveEstudio(S)};
 const today=()=>ymd(sod(now));
 const addK=(k,n)=>ymd(addDays(parseDate(k),n));
 const fd=(k,long)=>{const d=parseDate(k);return long?`${DN[dow(d)].toLowerCase()} ${d.getDate()} de ${MES[d.getMonth()]}`:`${DS[dow(d)]} ${d.getDate()} ${MES[d.getMonth()].slice(0,3)}`};
@@ -357,5 +357,5 @@ document.addEventListener('change',e=>{
 document.addEventListener('input',e=>{if(view.tab==='estudio'&&ui.mode==='edit'&&/^es(Name|Short|Temas)$/.test(e.target.id)){const s=subj(ui.sid);if(s){keepDraft(s);save()}}});
 fromHash();
 window.addEventListener('hashchange',()=>{if((location.hash||'').startsWith('#examenes=')){fromHash();if(typeof cfg!=='undefined'&&cfg)render(true)}});
-return{view:viewTab,card,click,get active(){return!!(S&&S.subjects.length)},_plan:plan,_state:()=>S};
+return{setState(o){if(!o||!Array.isArray(o.subjects))return false;S={...blank(),...o};LS.set(KEY,S);return true},view:viewTab,card,click,get active(){return!!(S&&S.subjects.length)},_plan:plan,_state:()=>S};
 })();

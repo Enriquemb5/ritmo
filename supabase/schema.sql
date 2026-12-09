@@ -32,3 +32,6 @@ alter table public.notas add column if not exists done boolean default false;
 
 -- v3: aviso de cada nota (minutos antes; vacío = sin aviso)
 alter table public.notas add column if not exists alert integer;
+
+-- v4: plan de exámenes (pestaña Exámenes)
+alter table public.perfiles add column if not exists estudio jsonb;
