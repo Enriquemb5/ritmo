@@ -535,12 +535,12 @@ let syncStep={email:'',create:false,busy:false,err:'',ok:''};
 function syncGroup(){
   if(!Store.sb)return grp('Sincronización',`<div class="row"><span class="lab">Solo en este dispositivo<small>Para verlo también en otros dispositivos hay que conectar Supabase (README del repositorio).</small></span></div>`);
   if(Store.mode==='cloud')return grp('Sincronización',`<div class="row"><span class="lab">Conectado<small>${esc(Store.user.email||'')}</small></span><button class="pillb icb" data-act="signout">Salir</button></div>`,'Tus cambios se guardan en tu cuenta y aparecen en todos tus dispositivos.');
-  const c=syncStep.create;
-  return grp('Sincronizar entre dispositivos',`<div class="row">${seg('x',[[false,'Ya tengo cuenta'],[true,'Crear cuenta']],c,true).replace(/data-seg="x"/g,'data-sycreate')}</div>
-    <div class="row"><input type="email" id="syEmail" placeholder="tu@email.com" value="${esc(syncStep.email)}" autocomplete="email" aria-label="Email"></div>
-    <div class="row"><input type="password" id="syPw" placeholder="${c?'Elige una contraseña (mín. 6)':'Contraseña'}" autocomplete="${c?'new-password':'current-password'}" aria-label="Contraseña" style="flex:1;min-width:0;border:0;background:none;padding:6px 0;font-size:17px"></div>
-    <button class="addrow" data-act="sylogin"${syncStep.busy?' disabled':''}>${c?'Crear cuenta y sincronizar':'Entrar'}</button>${c?'':`<button class="addrow" data-act="syforgot" style="font-size:14px;padding-top:0">He olvidado la contraseña</button>`}`,
-    syncStep.err?`<span style="color:var(--c-examen)">${esc(syncStep.err)}</span>`:syncStep.ok?esc(syncStep.ok):'Con la misma cuenta en el móvil, la tablet y el ordenador tienes lo mismo en todos.');
+  return grp('Sincronizar entre dispositivos',`<div class="row"><input type="email" id="syEmail" placeholder="tu@email.com" value="${esc(syncStep.email)}" autocomplete="email" autocapitalize="off" aria-label="Email"></div>
+    <div class="row"><input type="password" id="syPw" placeholder="Contraseña (mínimo 6)" autocomplete="current-password" aria-label="Contraseña" style="flex:1;min-width:0;border:0;background:none;padding:6px 0;font-size:17px"></div>
+    <button class="addrow" data-act="sylogin" data-new="0"${syncStep.busy?' disabled':''}>Entrar con mi cuenta</button>
+    <button class="addrow" data-act="sylogin" data-new="1"${syncStep.busy?' disabled':''}>Crear cuenta nueva</button>
+    <button class="addrow" data-act="syforgot" style="font-size:14px;padding-top:0">He olvidado la contraseña</button>`,
+    syncStep.err?`<span style="color:var(--c-examen)">${esc(syncStep.err)}</span>`:syncStep.ok?esc(syncStep.ok):'La primera vez, «Crear cuenta nueva» en un dispositivo. En los demás, «Entrar con mi cuenta» con el mismo email y contraseña.');
 }
 function render(top){
   applyTheme();
@@ -668,15 +668,14 @@ document.addEventListener('click',async e=>{
   if(a==='icsall'){const evs=calEvents();if(!evs.length){toast('No hay nada con aviso todavía');return}await shareICS('ritmo-avisos.ics',buildICS(evs));return}
   if(t.dataset.cal){const evs=calEvents(t.dataset.cal);if(evs.length)await shareICS('ritmo.ics',buildICS(evs));return}
   if(a==='wios'){const box=$('#wiosBox'),ta=$('#wiosTxt'),s=widgetScript();ta.value=s;box.hidden=false;try{await navigator.clipboard.writeText(s);toast('Script copiado')}catch(err){ta.select();toast('Selecciona el texto y cópialo')}return}
-  if(t.hasAttribute('data-sycreate')){syncStep.create=JSON.parse(t.dataset.v);syncStep.email=($('#syEmail')||{}).value||syncStep.email;syncStep.err='';render();return}
   if(a==='sylogin'||a==='syforgot'){const em=($('#syEmail').value||'').trim(),pw=($('#syPw')||{}).value||'';syncStep.email=em;
     if(!/^\S+@\S+\.\S+$/.test(em)){syncStep.err='Escribe un email válido.';render();return}
     if(a==='syforgot'){try{await Store.resetPw(em);syncStep.err='';syncStep.ok='Te he mandado un email para cambiar la contraseña.'}catch(e){syncStep.err='No se ha podido enviar el email.'}render();return}
     if(pw.length<6){syncStep.err='La contraseña tiene que tener al menos 6 caracteres.';render();return}
-    syncStep.busy=true;syncStep.err='';render();
+    syncStep.create=t.dataset.new==='1';syncStep.busy=true;syncStep.err='';syncStep.ok='';$$('[data-act=sylogin]').forEach(b=>b.disabled=true);
     try{await Store.login(em,pw,syncStep.create);syncStep={email:'',create:false,busy:false,err:'',ok:''};toast('Sincronizado');render()}
     catch(e){syncStep.busy=false;const m=String(e.message||'');
-      syncStep.err=m==='confirm'?'Cuenta creada. Confirma el email que te ha llegado y luego entra con «Ya tengo cuenta».':/already registered|already exists/i.test(m)?'Ya hay una cuenta con ese email: entra con «Ya tengo cuenta».':/invalid login|credentials/i.test(m)?'Email o contraseña incorrectos.':/not confirmed/i.test(m)?'Falta confirmar el email: abre el enlace que te llegó al crear la cuenta.':'No se ha podido conectar. Inténtalo otra vez.';render()}return}
+      syncStep.err=m==='confirm'?'Cuenta creada. Confirma el email que te ha llegado y luego pulsa «Entrar con mi cuenta».':/already registered|already exists/i.test(m)?'Ya hay una cuenta con ese email: pulsa «Entrar con mi cuenta».':/invalid login|credentials/i.test(m)?'Email o contraseña incorrectos. Si todavía no tienes cuenta, pulsa «Crear cuenta nueva».':/not confirmed/i.test(m)?'Falta confirmar el email: abre el enlace que te llegó al crear la cuenta.':'No se ha podido conectar. Inténtalo otra vez.';render();const P=$('#syPw');if(P)P.value=pw}return}
   if(a==='signout'){await Store.signOut();render();toast('Sesión cerrada');return}
   if(a==='reset'){if(!t.dataset.armed){t.dataset.armed='1';t.querySelector('.lab').textContent='Toca otra vez para borrar todo';setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.querySelector('.lab').textContent='Borrar mis datos'}},3500);return}
     await Store.reset();cfg=null;E=null;startOB(0);return}
