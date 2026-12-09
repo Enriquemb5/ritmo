@@ -1,0 +1,20 @@
+name: Mantener Supabase activo
+
+# Los proyectos gratuitos de Supabase se pausan tras 7 días sin uso.
+# Esto hace una consulta pequeña cada día para que no se pause nunca.
+on:
+  schedule:
+    - cron: '41 5 * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Consulta a la base de datos
+        run: |
+          URL=$(grep -oP "supabaseUrl:\s*'\K[^']+" config.js)
+          KEY=$(grep -oP "supabaseKey:\s*'\K[^']+" config.js)
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then echo "Supabase sin configurar"; exit 0; fi
+          curl -sf "$URL/rest/v1/perfiles?select=user_id&limit=1" -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -o /dev/null && echo "OK"
