@@ -180,7 +180,7 @@ const STEPS=[
  {id:'hola',btn:'Empezar',render:()=>`<section class="hero-ob">${logo(64)}${head('Ritmo','Tu semana,<br><span class="grad">en orden.</span>','Cuéntame cómo es tu día y monto tu rutina con tus clases o tu temario, tu trabajo, tu deporte, tus hobbies y tus ratos libres.')}
    <ul class="feat"><li data-c="clase"><span class="ic">${ICON.cal}</span><span><b>Tu horario</b>Desde TeamUp, un calendario, un PDF o escrito a mano. Y si opositas, por temas.</span></li>
    <li data-c="trabajo"><span class="ic">${ICON.wave}</span><span><b>Se adapta cada día</b>Festivos, viajes, exámenes o una clase que cambia: la rutina se reorganiza sola.</span></li>
-   <li data-c="hobby"><span class="ic">${ICON.heart}</span><span><b>Tiempo para ti</b>Deporte, tus hobbies y ratos libres, durmiendo lo que necesitas.</span></li></ul></section>`},
+   <li data-c="hobby"><span class="ic">${ICON.heart}</span><span><b>Tiempo para ti</b>Deporte, tus hobbies y ratos libres, durmiendo lo que necesitas.</span></li></ul>${Store.sb?`<button type="button" class="addrow" data-ob="login" style="align-self:flex-start;padding-left:0">¿Ya usas Ritmo en otro dispositivo? Entra con tu cuenta</button>`:''}</section>`},
  {id:'nombre',render:d=>`${head(pn('nombre'),'¿Cómo te<br>llamas?')}<input class="big-in" data-bind="name" value="${esc(d.name)}" placeholder="Tu nombre" autocomplete="given-name" aria-label="Tu nombre">`,ok:d=>d.name.trim().length>0},
  {id:'perfil',render:d=>`${head(pn('perfil'),'Sobre ti','Para saber qué horario montarte y qué días son festivo.')}
    ${grp('Ahora mismo',`<div class="row">${seg('profile',[['uni','Universidad'],['opos','Oposiciones'],['otro','Otro']],d.profile,true)}</div>`,d.profile==='otro'?'FP, bachillerato, un trabajo con horario… Podrás poner tu horario a mano, desde un calendario o desde un PDF.':d.profile==='opos'?'Repartimos el temario por semanas, con bloques de estudio, repasos y simulacros.':'')}
@@ -276,6 +276,10 @@ function blankCfg(){const c=normCfg(clone(DEFAULT_CFG));Object.assign(c,{teamup:
 function startOB(step=0,edit=false){ob={step:stepIdx(step),d:cfg?normCfg(clone(cfg)):blankCfg(),edit,hist:[]};$('#tabs').hidden=true;$('#fab').hidden=true;renderOB(true)}
 function renderOB(top){
   const st=STEPS[ob.step],d=ob.d,y=window.scrollY;
+  if(ob.login){$('#app').innerHTML=`<div class="ob wrap${top?' screen-in':''}"><div class="obtop"><button class="back" data-ob="nologin">‹ Atrás</button><span></span><span></span></div>
+    <div class="obbody">${head('Ritmo','Entra con<br>tu cuenta','Con el mismo email y contraseña que en tus otros dispositivos. Se descarga tu rutina, tu agenda y tus exámenes.')}
+    ${grp('',`<div class="row"><input type="email" id="obEm" placeholder="tu@email.com" autocomplete="email" autocapitalize="off" aria-label="Email"></div><div class="row"><input type="password" id="obPw" placeholder="Contraseña" autocomplete="current-password" aria-label="Contraseña" style="flex:1;min-width:0;border:0;background:none;padding:6px 0;font-size:17px"></div>`,ob.lerr?`<span style="color:var(--c-examen)">${esc(ob.lerr)}</span>`:'')}</div></div>
+    <div class="obfoot"><div class="wrap"><button class="cta" data-ob="dologin" id="obNext">Entrar</button></div></div>`;if(top)window.scrollTo(0,0);return}
   const chain=ob.edit&&(st.id==='perfil'||st.id==='clases');
   const n=visSteps(d).length-1,k=visSteps(d).indexOf(st),label=ob.edit&&!chain?'Guardar':ob.edit?'Continuar':st.btn||'Continuar';
   $('#app').innerHTML=`<div class="ob wrap${top?' screen-in':''}"><div class="obtop">${ob.step>0||ob.edit?`<button class="back" data-ob="back">‹ ${ob.edit&&!ob.hist.length?'Ajustes':'Atrás'}</button>`:'<span></span>'}${ob.edit||ob.step===0?'<span></span>':`<div class="prog" aria-hidden="true"><i style="width:${k/n*100}%"></i></div>`}<span></span></div>
@@ -619,6 +623,15 @@ document.addEventListener('click',async e=>{
   const t=e.target.closest('button,[data-go]');if(!t)return;
   if(ob){
     if(t.dataset.ob==='next')return obNext();
+    if(t.dataset.ob==='login'){ob.login=true;ob.lerr='';return renderOB(true)}
+    if(t.dataset.ob==='nologin'){ob.login=false;return renderOB(true)}
+    if(t.dataset.ob==='dologin'){const em=($('#obEm').value||'').trim(),pw=$('#obPw').value||'';
+      if(!/^\S+@\S+\.\S+$/.test(em)||pw.length<6){ob.lerr='Escribe tu email y tu contraseña.';renderOB();$('#obEm').value=em;return}
+      t.disabled=true;t.textContent='Entrando…';
+      try{await Store.login(em,pw,false)}catch(err){const m=String(err.message||'');ob.lerr=/invalid login|credentials/i.test(m)?'Email o contraseña incorrectos. Si aún no tienes cuenta, créala desde Ajustes en el dispositivo donde ya usas Ritmo.':'No se ha podido conectar. Inténtalo otra vez.';renderOB();$('#obEm').value=em;return}
+      if(cfg){ob=null;view.tab='hoy';view.sel=sod(new Date());applyTheme();render(true);toast('Listo: todo descargado')}
+      else{ob.login=false;ob.d=blankCfg();ob.step=nextVis(0,1);renderOB(true);toast('Conectado. Tu cuenta aún no tiene rutina: haz el cuestionario')}
+      return}
     if(t.dataset.ob==='back')return obBack();
     if(t.dataset.seg){const v=JSON.parse(t.dataset.v);setP(ob.d,t.dataset.seg,v);
       if(t.dataset.seg==='profile'&&v!=='uni'&&!(v==='otro'&&teamupId(ob.d.teamup)))ob.d.source='propio';
