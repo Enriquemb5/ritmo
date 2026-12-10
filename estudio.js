@@ -31,12 +31,13 @@ const isActive=(s,t)=>!s.noExam&&s.result!=='ok'&&s.result!=='fin'&&!!examOf(s).
 const askResult=(s,t)=>!s.noExam&&!(s.waitUntil&&s.waitUntil>t)&&(s.result===''||s.result==null||s.result==='recup')&&!!examOf(s).date&&examOf(s).date<t;
 function work(s){
   const ph=phase(s),T=s.temas&&s.temas.length?s.temas:['Temario'],out=[];
-  const per=ph==='r'?1:Math.max(1,Math.min(3,s.dif||2));
+  const base=ph==='r'?1:Math.max(1,Math.min(3,s.dif||2));
   const add=(k,label,kind)=>out.push({id:`${s.id}:${ph}:${k}`,sid:s.id,label,kind});
+  const N=T.map(t=>{const m=String(t).match(/^(.*?)\s*\[(\d+(?:[.,]\d)?)\]\s*$/);return m?[m[1],Math.max(1,Math.min(9,Math.ceil(parseFloat(m[2].replace(',','.')))))]:[t,0]});
   const G=[];for(let i=0;i<T.length;i+=3)G.push([i,Math.min(i+2,T.length-1)]);
-  const gl=([a,b])=>a===b?T[a]:`temas ${a+1} a ${b+1}`;
+  const gl=([a,b])=>a===b?N[a][0]:`temas ${a+1} a ${b+1}`;
   G.forEach((g,gi)=>{
-    for(let i=g[0];i<=g[1];i++)for(let j=0;j<per;j++)add(`t${i}.${j}`,(ph==='r'?'Repasar: ':'')+T[i]+(per>1?` (${j+1}/${per})`:''),'tema');
+    for(let i=g[0];i<=g[1];i++){const per=ph==='r'?1:(N[i][1]||base);for(let j=0;j<per;j++)add(`t${i}.${j}`,(ph==='r'?'Repasar: ':'')+N[i][0]+(per>1?` (${j+1}/${per})`:''),'tema');}
     if(ph==='a'&&gi>0)add(`g${gi-1}`,'Repaso: '+gl(G[gi-1]),'repaso');
   });
   if(ph==='a')add(`g${G.length-1}`,'Repaso: '+gl(G[G.length-1]),'repaso');
@@ -263,8 +264,8 @@ function viewEdit(){
       <div class="row"><span class="lab">Recuperación</span>${dr}</div>
       <div class="row"><span class="lab">Turno</span>${segE('rturno',[['m','Mañana'],['t','Tarde']],s.recupTurno)}</div>
       ${s.result?`<div class="row"><span class="lab">Resultado<small>${s.result==='ok'?'Aprobada':s.result==='recup'?'Va a la recuperación':s.result==='fin'?'Suspensa':''}</small></span><button class="es-link" data-es="res" data-id="${esc(s.id)}" data-v="">Quitar</button></div>`:''}</div></section>
-    <section class="grp"><h4>Dificultad</h4><div class="list"><div class="row">${segE('dif',DIF,s.dif)}</div></div><p class="foot">Fácil: 1 bloque por tema · Media: 2 · Difícil: 3. Más ejercicios tipo examen si es difícil.</p></section>
-    <section class="grp"><h4>Temas, en el orden en que los vas a estudiar</h4><div class="list"><textarea id="esTemas" rows="8" class="es-ta" placeholder="Un tema por línea">${esc((s.temas||[]).join('\n'))}</textarea></div><p class="foot">Lo ya hecho se guarda por posición: si cambias un nombre no pasa nada; si cambias el orden, mueve también lo hecho.</p></section>
+    <section class="grp"><h4>Dificultad</h4><div class="list"><div class="row">${segE('dif',DIF,s.dif)}</div></div><p class="foot">Fácil: 1 bloque por tema · Media: 2 · Difícil: 3. Más ejercicios tipo examen si es difícil. Un tema con [n] al final usa n bloques.</p></section>
+    <section class="grp"><h4>Temas, en el orden en que los vas a estudiar</h4><div class="list"><textarea id="esTemas" rows="8" class="es-ta" placeholder="Un tema por línea. Añade [n] al final para fijar sus bloques, p. ej. Integrales [4]">${esc((s.temas||[]).join('\n'))}</textarea></div><p class="foot">Lo ya hecho se guarda por posición: si cambias un nombre no pasa nada; si cambias el orden, mueve también lo hecho.</p></section>
     <button class="cta" data-es="savesub">Guardar</button>
     <button class="cta ghost es-del" data-es="delsub">Quitar asignatura</button>`;
 }
