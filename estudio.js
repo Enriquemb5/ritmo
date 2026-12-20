@@ -47,8 +47,11 @@ function work(s){
 }
 function fixed(s){
   const ph=phase(s),{date,turno}=examOf(s);if(!date)return[];
-  const d1=addK(date,-1),out=[
-    {id:`${s.id}:${ph}:sim`,sid:s.id,label:'Simulacro: un examen de otros años, con reloj',kind:'simulacro',date:d1},
+  const d1=addK(date,-1),busy=k=>S.subjects.some(o=>o!==s&&!o.noExam&&(examOf(o).date===k||S.vispera&&examOf(o).date===addK(k,1)));
+  // el simulacro, en un día sin otro examen (ni su víspera, si la víspera es solo para esa asignatura)
+  let ds=d1;for(let i=0;i<3&&busy(ds);i++)ds=addK(ds,-1);if(busy(ds))ds=d1;
+  const out=[
+    {id:`${s.id}:${ph}:sim`,sid:s.id,label:'Simulacro: un examen de otros años, con reloj',kind:'simulacro',date:ds},
     {id:`${s.id}:${ph}:gen`,sid:s.id,label:'Repaso general y dudas',kind:'repaso',date:d1}];
   if(turno==='t')out.push({id:`${s.id}:${ph}:hoy`,sid:s.id,label:'Repaso rápido antes del examen',kind:'repaso',date});
   return out;
@@ -280,13 +283,17 @@ function viewEdit(){
 function viewSettings(){
   return`<header class="hero" style="padding-top:8px"><button class="es-back" data-es="main">‹ Exámenes</button><h1 class="h2">Horas de estudio</h1><p class="sum">Cuánto estudias cada día. Para un día concreto, cámbialo en «Todo el plan».</p></header>
     <section class="grp"><div class="list">
-      <div class="row"><span class="lab">Cada bloque dura</span>${segE('block',[[50,'50 min'],[60,'1 h'],[90,'1 h 30'],[120,'2 h']],S.block)}</div></div><p class="foot">Entre bloque y bloque, descansa 10-15 minutos.</p></section>
+      <div class="row"><span class="lab">Cada bloque dura</span>${segE('block',[[50,'50 min'],[60,'1 h'],[70,'1 h 10'],[90,'1 h 30']],S.block)}</div></div><p class="foot">Entre bloque y bloque, descansa 10-15 minutos.</p></section>
     <section class="grp"><h4>Con clases</h4><div class="list">
       <div class="row"><span class="lab">Hasta el</span><input type="date" class="es-date" id="esFree" value="${esc(S.freeFrom?addK(S.freeFrom,-1):'')}"></div>
       <div class="row"><span class="lab">Entre semana</span>${stpE('clase',S.cap.clase,0,6,bl)}</div>
       <div class="row"><span class="lab">Sábado y domingo</span>${stpE('finde',S.cap.finde,0,8,bl)}</div></div></section>
     <section class="grp"><h4>Sin clases</h4><div class="list"><div class="row"><span class="lab">Cada día</span>${stpE('libre',S.cap.libre,0,10,bl)}</div></div>
       <p class="foot">${hm(S.cap.libre*S.block)} de estudio al día.</p></section>
+    <section class="grp"><h4>Tu horario de estudio</h4><div class="list">
+      <div class="row"><span class="lab">Ponerlo en Hoy y Semana</span><label class="sw"><input type="checkbox" id="esHor"${S.horario&&S.horario.on!==false?' checked':''}><span></span></label></div>
+      ${S.horario&&S.horario.on!==false?[['m','Mañana'],['t','Tarde'],['n','Noche, si hace falta']].map(([k,l])=>{const h={...HOR0,...S.horario}[k];return`<div class="row"><span class="lab">${l}</span><input type="time" class="es-date" data-hor="${k}0" value="${esc(h[0])}"> – <input type="time" class="es-date" data-hor="${k}1" value="${esc(h[1])}"></div>`}).join(''):''}
+      </div><p class="foot">Los días sin clase, cada bloque sale a su hora con la asignatura y el tema, con ${(S.horario&&S.horario.rest)||15} min de descanso entre bloques. La noche solo se usa si ese día no cabe todo en mañana y tarde.</p></section>
     <section class="grp"><h4>Repasos</h4><div class="list"><div class="row"><span class="lab">Repasar cada</span>${segE('grp',[[3,'3 temas'],[6,'6 temas']],S.grp>3?6:3)}</div></div>
       <p class="foot">Cada 6 temas libera tiempo cuando hay mucho temario; cada repaso abarca más.</p></section>
     <section class="grp"><h4>Víspera de un examen</h4><div class="list"><div class="row"><span class="lab">Solo esa asignatura</span><label class="sw"><input type="checkbox" id="esEve"${S.vispera?' checked':''}><span></span></label></div></div>
@@ -310,6 +317,19 @@ function card(){
   const nd=T.filter(id=>S.done[id]).length,pend_=T.filter(id=>!S.done[id]&&!(S.miss[t]||[]).includes(id));
   return`<section class="card es-mini"><div class="es-h"><h3>Estudio de hoy</h3><button class="es-link" data-es="go">${T.length?`${nd} de ${T.length} · `:''}Ver plan</button></div>
     ${pend_.length?`<div class="dnotes">${pend_.slice(0,3).map(id=>itemRow(p,id,'mini')).join('')}</div>${pend_.length>3?`<p class="es-note">y ${pend_.length-3} más</p>`:''}`:`<p class="es-note">${T.length?'¡Hecho por hoy!':'Hoy no toca estudiar.'}</p>`}</section>`;
+}
+
+/* ---------- horario con horas: lo usa la app para poner cada bloque a su hora en Hoy y Semana ---------- */
+const HOR0={on:true,m:['09:00','13:00'],t:['16:00','20:00'],n:['21:30','01:00'],rest:15};
+let pcache=null;
+function cachedPlan(){const k=(S&&S.t)+'|'+today();if(pcache&&pcache.k===k)return pcache.p;const p=ensureToday();pcache={k:(S&&S.t)+'|'+today(),p};return p}
+function dayInfo(k){
+  if(!S||!S.horario||S.horario.on===false||!S.subjects.length)return null;
+  const t=today();if(k<t||(S.freeFrom&&k<S.freeFrom))return null;
+  const p=cachedPlan(),ex=p.subs.filter(s=>examOf(s).date===k),ids=p.days[k]||[];
+  if(!ids.length&&!ex.length){const last=p.subs.reduce((m,s)=>examOf(s).date>m?examOf(s).date:m,'');return k<=last?{off:true}:null}
+  const items=ids.map(id=>{const it=p.items.get(id),s=subj(it.sid)||{};return{id,sid:it.sid,label:it.label,kind:KL[it.kind]||'',short:short(s),done:!!S.done[id]}});
+  return{items,exams:ex.map(s=>({name:short(s),sid:s.id,turno:examOf(s).turno})),win:(S.win||{})[k]||'mt',h:{...HOR0,...S.horario},block:S.block||90};
 }
 
 /* ---------- resumen para pegar en Claude o en la IA local ---------- */
@@ -368,11 +388,13 @@ async function copy(txt,ok){try{await navigator.clipboard.writeText(txt);toast(o
 document.addEventListener('change',e=>{
   const el=e.target;if(el.dataset&&el.dataset.esday){S.days[el.dataset.esday]=+el.value;if(el.dataset.esday===today())refreshToday();save();refresh();return}
   if(ui.mode==='edit'&&/^es(Exam|Recup|No)$/.test(el.id)){const s=subj(ui.sid);if(s){keepDraft(s);save()}return}
+  if(el.id==='esHor'){S.horario=el.checked?{...HOR0,...(S.horario||{}),on:true}:{...(S.horario||HOR0),on:false};save();refresh();if(typeof rebuild==='function')rebuild();return}
+  if(el.dataset&&el.dataset.hor){const k=el.dataset.hor[0],i=+el.dataset.hor[1];S.horario={...HOR0,...(S.horario||{})};S.horario[k]=[...S.horario[k]];S.horario[k][i]=el.value;save();return}
   if(el.id==='esEve'){S.vispera=el.checked;refreshToday();save();return}
   if(el.id==='esFree'){S.freeFrom=el.value?addK(el.value,1):'';refreshToday();save();return}
 });
 document.addEventListener('input',e=>{if(view.tab==='estudio'&&ui.mode==='edit'&&/^es(Name|Short|Temas)$/.test(e.target.id)){const s=subj(ui.sid);if(s){keepDraft(s);save()}}});
 fromHash();
 window.addEventListener('hashchange',()=>{if((location.hash||'').startsWith('#examenes=')){fromHash();if(typeof cfg!=='undefined'&&cfg)render(true)}});
-return{setState(o){if(!o||!Array.isArray(o.subjects))return false;S={...blank(),...o};LS.set(KEY,S);return true},view:viewTab,card,click,get active(){return!!(S&&S.subjects.length)},_plan:plan,_state:()=>S};
+return{setState(o){if(!o||!Array.isArray(o.subjects))return false;S={...blank(),...o};LS.set(KEY,S);return true},view:viewTab,card,click,dayInfo,get active(){return!!(S&&S.subjects.length)},_plan:plan,_state:()=>S};
 })();

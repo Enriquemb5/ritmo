@@ -100,7 +100,48 @@ async function loadLive(id){
 }
 const loadCat=async id=>await loadCatalog(id)||await loadLive(id);
 const view={tab:'hoy',sel:sod(new Date()),span:LS.get('ritmo-span',window.innerWidth>=900?7:1)};
-const rebuild=()=>{E=cfg?Engine(cfg,notes):null};
+const rebuild=()=>{E=cfg?Engine(cfg,notes):null;if(E&&typeof Estudio!=='undefined'&&Estudio.dayInfo){const bp=E.plan;E.plan=d=>studyDay(bp(d),d)}};
+/* época de exámenes: los días sin clase, el día se monta con tu horario de estudio y cada bloque lleva su asignatura y su tema */
+function studyDay(P,d){
+  let X=null;try{X=Estudio.dayInfo(ymd(d))}catch(e){}
+  if(!X||P.trip)return P;
+  if(X.off)return{...P,b:P.b.map(b=>b.cat==='estudio'?{...b,cat:'libre',label:'Día libre',note:'Hoy no toca estudiar: descansa de verdad'}:b),study:true};
+  const h=X.h,rest=h.rest==null?15:+h.rest,BL=X.block,win=k=>{const w=h[k];if(!w||!w[0]||!w[1])return null;let a=T(w[0]),z=T(w[1]);if(z<=a)z+=1440;return[a,z]};
+  const M=win('m'),Tt=win('t'),N=win('n'),warn=[...P.warn],out=[];
+  const fixed=P.b.filter(b=>b.fixed||b.isEvent||b.cat==='clase'),occ=[...fixed];
+  const exM=X.exams.filter(e=>e.turno!=='t'),exT=X.exams.filter(e=>e.turno==='t');
+  for(const [list,w,tl] of [[exM,M,'por la mañana'],[exT,Tt,'por la tarde']])if(list.length&&w){const b=B(w[0],w[1],'examen',`Examen: ${list.map(e=>e.name).join(' y ')}`,`Examen ${tl}. Llega con tiempo; antes, solo un repaso rápido de esquemas`,{short:'Examen'});out.push(b);occ.push(b)}
+  // despertar con tiempo para empezar a la hora
+  const first=M&&X.win.includes('m')?M[0]:P.b[0].e,ws=Math.min(P.b[0].s,first-45);
+  out.push(B(ws,Math.max(ws+30,first),'rutina','Despertar, ducha y desayuno','Sin móvil hasta empezar'));
+  const slots=[],put=w=>{if(!w)return;for(let a=w[0];a+BL<=w[1]+5;a+=BL+rest)if(!occ.some(b=>b.s<a+BL&&b.e>a))slots.push([a,a+BL])};
+  if(X.win.includes('m'))put(M);if(X.win.includes('t'))put(Tt);
+  const dayEnd=Math.max(...[M,Tt].filter(Boolean).map(w=>w[1]),P.b[0].e),din=Math.max(dayEnd+15,T((cfg.meals&&cfg.meals.dinner)||'21:00')-30);
+  out.push(B(din,din+45,'comida','Cena'));
+  const NW=N?[Math.max(N[0],din+55),N[1]]:null;
+  let items=X.items,night=false;
+  // con examen por la tarde: por la mañana, lo de ese examen; lo de otras asignaturas, después del examen (por la noche)
+  const mine=it=>exT.some(e=>e.sid===it.sid),late=exT.length&&NW?items.filter(it=>!mine(it)):[];
+  if(late.length){const early=items.filter(mine);slots.length=Math.min(slots.length,early.length);put(NW);items=[...early,...late];night=true}
+  else if(items.length>slots.length&&NW){put(NW);night=true}
+  let left=0;const used=[];
+  items.forEach((it,i)=>{const sl=slots[i];if(!sl){left++;return}used.push(sl);out.push(B(sl[0],sl[1],'estudio',`${it.short} · ${it.label}`,it.kind+(it.done?' · hecho':''),{short:it.short}))});
+  if(left)warn.push(`Hoy no caben ${left} ${left>1?'bloques':'bloque'} de estudio en tu horario. Pásalos a otro día en Exámenes o alarga la noche.`);
+  if(night&&N&&used.some(s=>s[0]>=din))warn.push(`Hoy toca noche de estudio hasta las ${clock(Math.max(...used.map(s=>s[1])))}.`);
+  // comida y descanso entre la mañana y la tarde
+  if(M&&Tt&&Tt[0]-M[1]>=60){const l=B(M[1],M[1]+60,'comida','Comida');out.push(l);if(Tt[0]-l.e>=20)out.push(B(l.e,Tt[0],'libre','Descanso','Siesta corta o paseo, lejos del móvil'))}
+  // franjas sin estudio: tiempo libre
+  const busy=[...out,...fixed];
+  for(const w of [X.win.includes('m')?M:null,X.win.includes('t')?Tt:null])if(w){let a=w[0];for(const b of busy.filter(b=>b.e>w[0]&&b.s<w[1]).sort((x,y)=>x.s-y.s)){if(b.s-a>=45)out.push(B(a,b.s,'libre','Tiempo libre'));a=Math.max(a,b.e)}if(w[1]-a>=45)out.push(B(a,w[1],'libre','Tiempo libre'))}
+  for(const w of [X.win.includes('m')?null:M,X.win.includes('t')?null:Tt])if(w&&!busy.some(b=>b.s<w[1]&&b.e>w[0]))out.push(B(w[0],w[1],'libre','Libre','Hoy esta franja no se estudia'));
+  // cena, noche y dormir
+  const lastN=night?Math.max(din+45,...used.map(s=>s[1])):din+45;
+  let sleep=night?lastN+15:Math.max(P.sleep,din+90);
+  if(!night&&sleep-15-(din+45)>=15)out.push(B(din+45,sleep-15,'libre','Tiempo libre'));
+  out.push(B(sleep-15,sleep,'rutina','Desconectar','Deja preparado lo de mañana'));
+  const b=[...fixed,...out].filter(x=>x.e>x.s).sort((x,y)=>x.s-y.s||(x.fixed?-1:1));
+  return{...P,b,sleep,warn,study:true};
+}
 const nmin=()=>now.getHours()*60+now.getMinutes();
 const itemsOn=d=>{const k=ymd(d);return notes.filter(n=>n.kind==='viaje'||n.kind==='festivo'?k>=n.date&&k<=(n.end||n.date):n.date===k).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99')||(a.created||0)-(b.created||0))};
 const kindOf=ns=>['examen','entrega','viaje','festivo','tarea','recordatorio'].find(k=>ns.some(n=>n.kind===k&&!n.done))||'';
@@ -321,7 +362,7 @@ function importCode(raw){
 function greet(){const h=now.getHours();return h<6?'Buenas noches':h<14?'Buenos días':h<21?'Buenas tardes':'Buenas noches'}
 function summary(P){
   const cl=P.b.filter(b=>b.cat==='clase').length,w=P.b.filter(b=>b.cat==='trabajo').reduce((a,b)=>a+b.e-b.s,0),sps=P.b.filter(b=>b.cat==='deporte'),sp=sps[0];
-  const p=[];if(P.trip)p.push('De viaje');if(P.hol&&!P.trip)p.push('Festivo');if(cl)p.push(`${cl} ${cl>1?'clases':'clase'}`);if(P.src==='opos'){const st=P.b.filter(b=>b.cat==='estudio').reduce((a,b)=>a+b.e-b.s,0);if(st)p.push(`${hm(st)} de estudio`)}if(w)p.push(`${hm(w)} de trabajo`);for(const x of sps)p.push(`${x.label.toLowerCase()} a las ${clock(x.s)}`);if(!p.length)p.push('Día tranquilo');
+  const p=[];if(P.trip)p.push('De viaje');if(P.hol&&!P.trip)p.push('Festivo');if(cl)p.push(`${cl} ${cl>1?'clases':'clase'}`);if(P.src==='opos'||P.study){const st=P.b.filter(b=>b.cat==='estudio').reduce((a,b)=>a+b.e-b.s,0);if(st)p.push(`${hm(st)} de estudio`)}if(w)p.push(`${hm(w)} de trabajo`);for(const x of sps)p.push(`${x.label.toLowerCase()} a las ${clock(x.s)}`);if(!p.length)p.push('Día tranquilo');
   return p.join(' · ');
 }
 function status(){
