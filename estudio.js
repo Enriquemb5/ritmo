@@ -101,10 +101,11 @@ function plan(opt={}){
     if(need>0)u=Math.max(u,room?need/room:9)}return u};
   for(const k of days){
     if(k===t&&frozen)continue;
+    const eve=S.vispera?subs.filter(s=>examOf(s).date===addK(k,1)):[];
     let n=cap[k];const cnt={},maxPer=Math.max(1,Math.ceil(cap[k]/2)),list=[],lim=Math.ceil(cap[k]*Math.min(1,util(k)*1.15));
     const takeable=s=>pool[s.id].some(id=>!(k===t&&missT.has(id)));
     while(n>0){
-      const C=subs.filter(s=>rem[s.id]>0&&k<=dl[s.id]&&takeable(s));if(!C.length)break;
+      const C=subs.filter(s=>rem[s.id]>0&&k<=dl[s.id]&&takeable(s)&&(!eve.length||eve.includes(s)));if(!C.length)break;
       const next=addK(k,1);let pick=null,pl=Infinity;
       for(const s of C){const need=C.filter(o=>dl[o.id]<=dl[s.id]).reduce((a,o)=>a+rem[o.id],0),lax=n+capSum(next,dl[s.id])-need;if(lax<pl){pl=lax;pick=s}}
       if(pl<=n){ // va sin margen: primero la que tiene el examen antes dentro de ese grupo
@@ -124,7 +125,7 @@ function plan(opt={}){
     const ord=[...new Set(list.map(id=>items.get(id).sid))];
     out[k]=[...out[k],...ord.flatMap(sid=>list.filter(id=>items.get(id).sid===sid))];
     // los 3 días antes de un examen, si sobra hueco: repaso libre de esa asignatura
-    const near=subs.filter(s=>k<examOf(s).date&&k>=addK(examOf(s).date,-3)),want=Math.ceil(dayCap(k,subs)*.6);
+    const near=eve.length?eve:subs.filter(s=>k<examOf(s).date&&k>=addK(examOf(s).date,-3)),want=eve.length?dayCap(k,subs):Math.ceil(dayCap(k,subs)*.6);
     for(let j=0;near.length&&out[k].length<want&&j<5;j++){const s=near[j%near.length],id=`${s.id}:${phase(s)}:x${k}.${j}`;if(!out[k].includes(id))out[k].push(id)}
   }
   if(!frozen&&out[t])out[t]=[...out[t],...[...missT].filter(id=>items.has(id)&&!out[t].includes(id))];
@@ -279,6 +280,8 @@ function viewSettings(){
       <div class="row"><span class="lab">Sábado y domingo</span>${stpE('finde',S.cap.finde,0,8,bl)}</div></div></section>
     <section class="grp"><h4>Sin clases</h4><div class="list"><div class="row"><span class="lab">Cada día</span>${stpE('libre',S.cap.libre,0,10,bl)}</div></div>
       <p class="foot">${hm(S.cap.libre*S.block)} de estudio al día.</p></section>
+    <section class="grp"><h4>Víspera de un examen</h4><div class="list"><div class="row"><span class="lab">Solo esa asignatura</span><label class="sw"><input type="checkbox" id="esEve"${S.vispera?' checked':''}><span></span></label></div></div>
+      <p class="foot">El día antes de cada examen no te pone bloques de otras asignaturas.</p></section>
     <button class="cta" data-es="main">Hecho</button>`;
 }
 function viewEmpty(){
@@ -355,6 +358,7 @@ async function copy(txt,ok){try{await navigator.clipboard.writeText(txt);toast(o
 document.addEventListener('change',e=>{
   const el=e.target;if(el.dataset&&el.dataset.esday){S.days[el.dataset.esday]=+el.value;if(el.dataset.esday===today())refreshToday();save();refresh();return}
   if(ui.mode==='edit'&&/^es(Exam|Recup|No)$/.test(el.id)){const s=subj(ui.sid);if(s){keepDraft(s);save()}return}
+  if(el.id==='esEve'){S.vispera=el.checked;refreshToday();save();return}
   if(el.id==='esFree'){S.freeFrom=el.value?addK(el.value,1):'';refreshToday();save();return}
 });
 document.addEventListener('input',e=>{if(view.tab==='estudio'&&ui.mode==='edit'&&/^es(Name|Short|Temas)$/.test(e.target.id)){const s=subj(ui.sid);if(s){keepDraft(s);save()}}});
