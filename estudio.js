@@ -110,8 +110,13 @@ function plan(opt={}){
       const C=subs.filter(s=>rem[s.id]>0&&k<=dl[s.id]&&takeable(s)&&(!eve.length||eve.includes(s)));if(!C.length)break;
       const next=addK(k,1);let pick=null,pl=Infinity;
       for(const s of C){const need=C.filter(o=>dl[o.id]<=dl[s.id]).reduce((a,o)=>a+rem[o.id],0),lax=n+capSum(next,dl[s.id],s)-need;if(lax<pl){pl=lax;pick=s}}
-      if(pl<=n){ // va sin margen: primero la que tiene el examen antes dentro de ese grupo
-        const g=C.filter(o=>dl[o.id]<=dl[pick.id]).sort((a,b)=>dl[a.id].localeCompare(dl[b.id])||rem[b.id]-rem[a.id]);pick=g[0];
+      if(pl<=n){ // va sin margen: dentro de ese grupo se puede mezclar, siempre que las que tienen el examen antes
+        // sigan llegando a tiempo. Si no se puede, primero la que tiene el examen antes.
+        const g=C.filter(o=>dl[o.id]<=dl[pick.id]).sort((a,b)=>dl[a.id].localeCompare(dl[b.id])||rem[b.id]-rem[a.id]);
+        const ok=x=>C.every(e=>!(dl[e.id]<dl[x.id])||C.filter(o=>dl[o.id]<=dl[e.id]).reduce((a,o)=>a+rem[o.id],0)<=n-1+capSum(next,dl[e.id],e));
+        let best=-1,bp=null;
+        for(const s of g){if((cnt[s.id]||0)>=maxPer||!ok(s))continue;const r=rem[s.id]/Math.max(1,n+capSum(next,dl[s.id],s));if(r>best){best=r;bp=s}}
+        pick=bp||g[0];
       }else{ // hay margen: manda el ritmo que necesita cada una
         if(list.length>=lim)break;
         let best=-1;pick=null;
@@ -137,7 +142,7 @@ function plan(opt={}){
     const w=[...work(s),...fixed(s)],done=w.filter(i=>S.done[i.id]).length;
     if(!isActive(s,t)){st[s.id]={total:w.length,done};continue}
     const need=subs.filter(o=>dl[o.id]<=dl[s.id]).reduce((a,o)=>a+work(o).filter(i=>!S.done[i.id]).length,0);
-    const room=capSum(t,dl[s.id],s)+(frozen?frozen.filter(id=>!S.done[id]&&!missT.has(id)&&!items.get(id).date).length:0);
+    const room=capSum(t,dl[s.id])+(frozen?frozen.filter(id=>!S.done[id]&&!missT.has(id)&&!items.get(id).date).length:0);
     const lax=room-need,left=rem[s.id];
     st[s.id]={total:w.length,done,lax,room,left,level:left>0||lax<0?'tarde':lax<Math.max(3,room*.15)?'justo':'bien'};
   }
