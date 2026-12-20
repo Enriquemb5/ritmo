@@ -34,7 +34,7 @@ function work(s){
   const base=ph==='r'?1:Math.max(1,Math.min(3,s.dif||2));
   const add=(k,label,kind)=>out.push({id:`${s.id}:${ph}:${k}`,sid:s.id,label,kind});
   const N=T.map(t=>{const m=String(t).match(/^(.*?)\s*\[(\d+(?:[.,]\d)?)\]\s*$/);return m?[m[1],Math.max(1,Math.min(9,Math.ceil(parseFloat(m[2].replace(',','.')))))]:[t,0]});
-  const G=[];for(let i=0;i<T.length;i+=3)G.push([i,Math.min(i+2,T.length-1)]);
+  const GS=S&&S.grp>3?S.grp:3,G=[];for(let i=0;i<T.length;i+=GS)G.push([i,Math.min(i+GS-1,T.length-1)]);
   const gl=([a,b])=>a===b?N[a][0]:`temas ${a+1} a ${b+1}`;
   G.forEach((g,gi)=>{
     for(let i=g[0];i<=g[1];i++){const per=ph==='r'?1:(N[i][1]||base);for(let j=0;j<per;j++)add(`t${i}.${j}`,(ph==='r'?'Repasar: ':'')+N[i][0]+(per>1?` (${j+1}/${per})`:''),'tema');}
@@ -92,12 +92,14 @@ function plan(opt={}){
     const base=k===t?[...new Set([...Object.keys(S.done).filter(id=>S.done[id]===t&&items.has(id)),...(fx[k]||[])])]:[...(fx[k]||[])];
     out[k]=base;cap[k]=Math.max(0,dayCap(k,subs)-base.length);
   }
-  const capSum=(a,b)=>{let n=0;for(const k of days)if(k>=a&&k<=b)n+=cap[k];return n};
+  // con la víspera reservada, ese día solo cuenta para la asignatura que tiene examen al día siguiente
+  const eveOf={};if(S.vispera)for(const k of days){const e=subs.filter(o=>examOf(o).date===addK(k,1)).map(o=>o.id);if(e.length)eveOf[k]=e}
+  const capSum=(a,b,s)=>{let n=0;for(const k of days)if(k>=a&&k<=b&&!(s&&eveOf[k]&&!eveOf[k].includes(s.id)))n+=cap[k];return n};
   // ritmo constante: cada día se llena solo lo que hace falta para llegar a todos los exámenes con 3 días de
   // margen (+15 %), así el estudio se reparte hasta cada examen en vez de amontonarse al principio
   const end=(s,k)=>dlb[s.id]<k?dl[s.id]:dlb[s.id];
   const util=k=>{let u=0;for(const s of subs){if(k>dl[s.id])continue;
-    const need=subs.filter(o=>k<=dl[o.id]&&dl[o.id]<=dl[s.id]).reduce((a,o)=>a+rem[o.id],0),room=capSum(k,end(s,k));
+    const need=subs.filter(o=>k<=dl[o.id]&&dl[o.id]<=dl[s.id]).reduce((a,o)=>a+rem[o.id],0),room=capSum(k,end(s,k),s);
     if(need>0)u=Math.max(u,room?need/room:9)}return u};
   for(const k of days){
     if(k===t&&frozen)continue;
@@ -107,14 +109,14 @@ function plan(opt={}){
     while(n>0){
       const C=subs.filter(s=>rem[s.id]>0&&k<=dl[s.id]&&takeable(s)&&(!eve.length||eve.includes(s)));if(!C.length)break;
       const next=addK(k,1);let pick=null,pl=Infinity;
-      for(const s of C){const need=C.filter(o=>dl[o.id]<=dl[s.id]).reduce((a,o)=>a+rem[o.id],0),lax=n+capSum(next,dl[s.id])-need;if(lax<pl){pl=lax;pick=s}}
+      for(const s of C){const need=C.filter(o=>dl[o.id]<=dl[s.id]).reduce((a,o)=>a+rem[o.id],0),lax=n+capSum(next,dl[s.id],s)-need;if(lax<pl){pl=lax;pick=s}}
       if(pl<=n){ // va sin margen: primero la que tiene el examen antes dentro de ese grupo
         const g=C.filter(o=>dl[o.id]<=dl[pick.id]).sort((a,b)=>dl[a.id].localeCompare(dl[b.id])||rem[b.id]-rem[a.id]);pick=g[0];
       }else{ // hay margen: manda el ritmo que necesita cada una
         if(list.length>=lim)break;
         let best=-1;pick=null;
         for(const s of C){if((cnt[s.id]||0)>=maxPer)continue;
-          const room=n+capSum(next,end(s,k)),r=rem[s.id]/Math.max(1,room)-(cnt[s.id]||0)*.01;
+          const room=n+capSum(next,end(s,k),s),r=rem[s.id]/Math.max(1,room)-(cnt[s.id]||0)*.01;
           if(r>best){best=r;pick=s}}
         if(!pick)pick=C.sort((a,b)=>(cnt[a.id]||0)-(cnt[b.id]||0))[0];
       }
@@ -135,7 +137,7 @@ function plan(opt={}){
     const w=[...work(s),...fixed(s)],done=w.filter(i=>S.done[i.id]).length;
     if(!isActive(s,t)){st[s.id]={total:w.length,done};continue}
     const need=subs.filter(o=>dl[o.id]<=dl[s.id]).reduce((a,o)=>a+work(o).filter(i=>!S.done[i.id]).length,0);
-    const room=capSum(t,dl[s.id])+(frozen?frozen.filter(id=>!S.done[id]&&!missT.has(id)&&!items.get(id).date).length:0);
+    const room=capSum(t,dl[s.id],s)+(frozen?frozen.filter(id=>!S.done[id]&&!missT.has(id)&&!items.get(id).date).length:0);
     const lax=room-need,left=rem[s.id];
     st[s.id]={total:w.length,done,lax,room,left,level:left>0||lax<0?'tarde':lax<Math.max(3,room*.15)?'justo':'bien'};
   }
@@ -280,6 +282,8 @@ function viewSettings(){
       <div class="row"><span class="lab">Sábado y domingo</span>${stpE('finde',S.cap.finde,0,8,bl)}</div></div></section>
     <section class="grp"><h4>Sin clases</h4><div class="list"><div class="row"><span class="lab">Cada día</span>${stpE('libre',S.cap.libre,0,10,bl)}</div></div>
       <p class="foot">${hm(S.cap.libre*S.block)} de estudio al día.</p></section>
+    <section class="grp"><h4>Repasos</h4><div class="list"><div class="row"><span class="lab">Repasar cada</span>${segE('grp',[[3,'3 temas'],[6,'6 temas']],S.grp>3?6:3)}</div></div>
+      <p class="foot">Cada 6 temas libera tiempo cuando hay mucho temario; cada repaso abarca más.</p></section>
     <section class="grp"><h4>Víspera de un examen</h4><div class="list"><div class="row"><span class="lab">Solo esa asignatura</span><label class="sw"><input type="checkbox" id="esEve"${S.vispera?' checked':''}><span></span></label></div></div>
       <p class="foot">El día antes de cada examen no te pone bloques de otras asignaturas.</p></section>
     <button class="cta" data-es="main">Hecho</button>`;
@@ -332,6 +336,7 @@ function click(t){
   if(a==='stp'){const k=t.dataset.k,v0=k==='today'?baseCap(tk):S.cap[k],v=Math.min(+t.dataset.max,Math.max(+t.dataset.min,v0+(+t.dataset.d)));
     if(k==='today'){S.days[tk]=v;refreshToday()}else{S.cap[k]=v;refreshToday()}save();refresh();return true}
   if(a==='block'){S.block=+t.dataset.v;save();refresh();return true}
+  if(a==='grp'){S.grp=+t.dataset.v;refreshToday();save();refresh();return true}
   if(a==='turno'||a==='rturno'||a==='dif'){const s=subj(ui.sid);if(!s)return true;keepDraft(s);if(a==='turno')s.turno=t.dataset.v;else if(a==='rturno')s.recupTurno=t.dataset.v;else s.dif=+t.dataset.v;save();refresh();return true}
   if(a==='edit'){ui={mode:'edit',sid:t.dataset.id};render(true);return true}
   if(a==='add'){const s=newSubj();S.subjects.push(s);save();ui={mode:'edit',sid:s.id};render(true);return true}
