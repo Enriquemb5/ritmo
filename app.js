@@ -67,16 +67,18 @@ const Store={mode:'local',sb:null,user:null,cb:null,
     const loc=this.local().filter(n=>String(n.id).startsWith('n'));
     if(loc.length)await this.sb.from('notas').insert(loc.map(({id,...n})=>({...n,alert:n.alert===''||n.alert==null?null:n.alert,user_id:this.uid})));
     const c=await this.loadCfg();if(c){cfg=normCfg(c);await loadCat(teamupId(cfg.teamup));rebuild()}await this.loadEstudio();await this.pull()},
-  /* plan de exámenes: se guarda entero en perfiles.estudio; gana el más reciente (campo t) */
+  /* plan de exámenes en perfiles.estudio. Antes de guardar se lee lo que hay en la nube y se junta con lo de este
+     dispositivo (Estudio.merge): los ajustes, del cambio más reciente; las marcas de hecho, una a una. Así abrir la app
+     en un dispositivo atrasado ya no borra lo que marcaste en otro. */
   _et:null,
-  saveEstudio(st){if(this.mode!=='cloud')return;clearTimeout(this._et);this._et=setTimeout(async()=>{
-    try{const {data,error}=await this.sb.from('perfiles').update({estudio:st}).eq('user_id',this.uid).select('user_id');
-      if(!error&&(!data||!data.length)&&cfg)await this.sb.from('perfiles').upsert({user_id:this.uid,cfg,estudio:st,updated_at:new Date().toISOString()})}catch(e){}},600)},
+  async _putEstudio(st){const {data,error}=await this.sb.from('perfiles').update({estudio:st}).eq('user_id',this.uid).select('user_id');
+    if(!error&&(!data||!data.length)&&cfg)await this.sb.from('perfiles').upsert({user_id:this.uid,cfg,estudio:st,updated_at:new Date().toISOString()})},
+  saveEstudio(){if(this.mode!=='cloud')return;clearTimeout(this._et);this._et=setTimeout(()=>{this.loadEstudio().then(ch=>{if(ch&&cfg&&!ob)render()})},600)},
   async loadEstudio(){if(this.mode!=='cloud'||typeof Estudio==='undefined')return false;
     try{const {data,error}=await this.sb.from('perfiles').select('estudio').eq('user_id',this.uid).maybeSingle();if(error)throw error;
-      const cloud=data&&data.estudio,loc=Estudio._state();
-      if(cloud&&(!loc||(cloud.t||0)>(loc.t||0)))return Estudio.setState(cloud);
-      if(loc&&(!cloud||(loc.t||0)>(cloud.t||0)))this.saveEstudio(loc)}catch(e){}return false},
+      const cloud=data&&data.estudio,loc=Estudio._state(),m=Estudio.merge(loc,cloud);if(!m)return false;
+      const J=JSON.stringify,ch=J(m)!==J(loc);if(ch)Estudio.setState(m);
+      if(J(m)!==J(cloud))await this._putEstudio(m);return ch}catch(e){}return false},
   /* al volver a la app: trae lo que hayas cambiado en otro dispositivo */
   async syncAll(){if(this.mode!=='cloud')return;
     try{const {data}=await this.sb.from('perfiles').select('cfg').eq('user_id',this.uid).maybeSingle();
@@ -125,7 +127,7 @@ function studyDay(P,d){
   if(late.length){const early=items.filter(mine);slots.length=Math.min(slots.length,early.length);put(NW);items=[...early,...late];night=true}
   else if(items.length>slots.length&&NW){put(NW);night=true}
   let left=0;const used=[];
-  items.forEach((it,i)=>{const sl=slots[i];if(!sl){left++;return}used.push(sl);out.push(B(sl[0],sl[1],'estudio',`${it.short} · ${it.label}`,it.kind+(it.done?' · hecho':''),{short:it.short}))});
+  items.forEach((it,i)=>{const sl=slots[i];if(!sl){left++;return}used.push(sl);out.push(B(sl[0],sl[1],'estudio',`${it.done?'✓ ':''}${it.short} · ${it.label}`,it.kind+(it.done?' · hecho':''),{short:it.short}))});
   if(left)warn.push(`Hoy no caben ${left} ${left>1?'bloques':'bloque'} de estudio en tu horario. Pásalos a otro día en Exámenes o alarga la noche.`);
   if(night&&N&&used.some(s=>s[0]>=din))warn.push(`Hoy toca noche de estudio hasta las ${clock(Math.max(...used.map(s=>s[1])))}.`);
   // comida y descanso entre la mañana y la tarde

@@ -11,10 +11,33 @@ const KEY='ritmo-estudio',CODE='RITMO-EXAMENES:';
 const COLS=['#FF3B30','#007AFF','#AF52DE','#34C759','#FF9500','#5856D6','#00B5A8','#FF2D55'];
 const DIF=[[1,'Fácil'],[2,'Media'],[3,'Difícil']];
 const KL={tema:'Estudiar',repaso:'Repaso',ejercicios:'Ejercicios',simulacro:'Simulacro'};
-const blank=()=>({v:1,block:90,freeFrom:'',cap:{clase:1,finde:3,libre:5},days:{},subjects:[],done:{},miss:{},frozen:{}});
+const blank=()=>({v:1,block:90,freeFrom:'',cap:{clase:1,finde:3,libre:5},days:{},subjects:[],done:{},dts:{},miss:{},frozen:{}});
 const load=()=>{const s=LS.get(KEY,null);return s&&s.v?{...blank(),...s}:null};
 let S=load(),ui={mode:'main',sid:null},pend=null;
 const save=()=>{S.t=Date.now();LS.set(KEY,S);if(typeof Store!=='undefined'&&Store.saveEstudio)Store.saveEstudio(S)};
+// guardar sin contar como cambio tuyo (fijar el plan del día al abrir): así un dispositivo atrasado no pisa al otro
+const saveQuiet=()=>{LS.set(KEY,S);if(typeof Store!=='undefined'&&Store.saveEstudio)Store.saveEstudio(S)};
+/* juntar lo de dos dispositivos: ajustes del más reciente; las marcas de hecho, una a una, gana la última que tocaste */
+function merge(a,b){
+  if(!a||!a.v)return b;if(!b||!b.v)return a;
+  const A={...blank(),...a},B={...blank(),...b},base=(B.t||0)>(A.t||0)?B:A,t=today();
+  const ts=(X,id)=>(X.dts&&X.dts[id])||(X.done&&X.done[id]?1:0),done={},dts={};
+  for(const id of new Set([...Object.keys(A.done),...Object.keys(B.done),...Object.keys(A.dts),...Object.keys(B.dts)])){
+    const ta=ts(A,id),tb=ts(B,id),W=ta===tb?(A.done[id]?A:B):ta>tb?A:B;
+    if(W.done[id])done[id]=W.done[id];if(Math.max(ta,tb)>1)dts[id]=Math.max(ta,tb)}
+  const frozen={};
+  for(const k of new Set([...Object.keys(A.frozen),...Object.keys(B.frozen)])){
+    const fa=A.frozen[k],fb=B.frozen[k];
+    if(k<t){frozen[k]=[...new Set([...(fa||[]),...(fb||[])])];continue}
+    // hoy: el plan fijado, sin lo que ya hiciste otro día (si falta algo, se vuelve a calcular)
+    const f=(base.frozen[k]||fa||fb||[]),keep=f.filter(id=>!done[id]||done[id]===k);
+    if(keep.length===f.length)frozen[k]=f;
+  }
+  const miss={};
+  for(const k of new Set([...Object.keys(A.miss),...Object.keys(B.miss)]))miss[k]=[...new Set([...(A.miss[k]||[]),...(B.miss[k]||[])])].filter(id=>!done[id]);
+  const other=base===A?B:A;
+  return{...base,days:{...(other.days||{}),...(base.days||{})},win:{...(other.win||{}),...(base.win||{})},done,dts,frozen,miss,t:Math.max(A.t||0,B.t||0)};
+}
 const today=()=>ymd(sod(now));
 const addK=(k,n)=>ymd(addDays(parseDate(k),n));
 const fd=(k,long)=>{const d=parseDate(k);return long?`${DN[dow(d)].toLowerCase()} ${d.getDate()} de ${MES[d.getMonth()]}`:`${DS[dow(d)]} ${d.getDate()} ${MES[d.getMonth()].slice(0,3)}`};
@@ -155,7 +178,7 @@ function plan(opt={}){
 /* plan de hoy fijado: lo que ves por la mañana no cambia a lo largo del día */
 function ensureToday(){
   if(!S)return null;const t=today();
-  if(!S.frozen[t]){const p=plan();S.frozen[t]=p.days[t]||[];save();return p}
+  if(!S.frozen[t]){const p=plan();S.frozen[t]=p.days[t]||[];saveQuiet();return p}
   return plan();
 }
 function refreshToday(){const t=today();delete S.frozen[t];const p=plan({refresh:true});S.frozen[t]=p.days[t]||[];save()}
@@ -185,11 +208,12 @@ function fromHash(){
 const segE=(act,opts,v)=>`<div class="seg" role="group">${opts.map(([val,l])=>`<button type="button" data-es="${act}" data-v="${esc(String(val))}" aria-pressed="${String(val)===String(v)}">${l}</button>`).join('')}</div>`;
 const stpE=(key,v,mn,mx,f)=>`<div class="stp"><button type="button" data-es="stp" data-k="${key}" data-d="-1" data-min="${mn}" data-max="${mx}" aria-label="Menos">−</button><output>${f?f(v):v}</output><button type="button" data-es="stp" data-k="${key}" data-d="1" data-min="${mn}" data-max="${mx}" aria-label="Más">+</button></div>`;
 const TICK='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-function itemRow(p,id,mode){
-  const it=p.items.get(id);if(!it)return'';const s=subj(it.sid)||{},t=today();
+const itemOf=(p,id)=>p.items.get(id)||(/:x\d{4}-\d\d-\d\d\./.test(id)?{id,sid:id.split(':')[0],label:'Repaso libre: lo que peor lleves',kind:'repaso'}:null);
+function itemRow(p,id,mode,day){
+  const it=itemOf(p,id);if(!it)return'';const s=subj(it.sid)||{},t=day||today();
   const done=!!S.done[id],miss=(S.miss[t]||[]).includes(id)&&!done;
   return`<div class="nrow es-it${done?' done':''}${miss?' miss':''}" style="--k:${esc(s.color||'#007AFF')}">
-    <button class="tick" data-es="tick" data-id="${esc(id)}" role="checkbox" aria-checked="${done}" aria-label="Hecho">${TICK}</button>
+    <button class="tick" data-es="tick" data-id="${esc(id)}"${day?` data-k="${esc(day)}"`:''} role="checkbox" aria-checked="${done}" aria-label="Hecho">${TICK}</button>
     <span class="tx"><small class="es-k">${esc(short(s))} · ${KL[it.kind]||''}</small>${esc(it.label)}${miss?'<small class="bell">No hecho: pasa a otro día</small>':''}</span>
     ${mode==='today'&&!done?`<button class="del es-no" data-es="miss" data-id="${esc(id)}" aria-pressed="${miss}">${miss?"Deshacer":"No lo hice"}</button>`:''}</div>`;
 }
@@ -225,7 +249,7 @@ function viewMain(){
     <div class="es-btns">${p.subs.length?`<button class="addrow" data-es="more">+ Adelantar uno más</button>`:''}</div></section>`;
   const stats=(()=>{let pl=0,dn=0;for(let i=1;i<=7;i++){const k=addK(t,-i);(S.frozen[k]||[]).forEach(id=>{pl++;if(S.done[id])dn++})}
     return pl?`<p class="es-note">Últimos 7 días: has hecho ${dn} de los ${pl} bloques que tocaban.</p>`:''})();
-  const how=`<section class="card"><div class="es-h"><h3>Cómo vas</h3></div>${stats}<div class="es-subs">${S.subjects.filter(s=>!s.noExam).map(s=>{const x=p.st[s.id]||{total:0,done:0};
+  const how=`<section class="card"><div class="es-h"><h3>Cómo vas</h3>${pastDays().length?'<button class="es-link" data-es="all">Lo que ya has hecho</button>':''}</div>${stats}<div class="es-subs">${S.subjects.filter(s=>!s.noExam).map(s=>{const x=p.st[s.id]||{total:0,done:0};
     const fin=s.result==='ok'?'Aprobada 🎉':s.result==='fin'?'Suspensa':askResult(s,t)?'Examen hecho':'';
     return`<button class="es-sub" data-es="edit" data-id="${esc(s.id)}" style="--k:${esc(s.color)}"><span class="es-nm">${esc(s.name)}</span>${fin?`<small>${fin}</small>`:statusLine(s,x)}<span class="bar" style="--c:${esc(s.color)}"><i style="width:${x.total?Math.round(x.done/x.total*100):0}%"></i></span><small>${x.done} de ${x.total} bloques hechos</small></button>`}).join('')}</div></section>`;
   const next=[];for(let i=1;i<=6;i++){const k=addK(t,i),L=p.days[k];if(L===undefined)break;next.push(k)}
@@ -249,10 +273,20 @@ function calCard(){
   if(!rows.length)return'';const t=today();
   return`<section class="card"><div class="es-h"><h3>Calendario de exámenes</h3></div><div class="es-cal">${rows.map(([d,tu,s,r])=>`<div class="es-cr${d<t?' past':''}${s.noExam?' off':''}" style="--k:${esc(s.color)}"><span class="es-d">${fd(d)}<small>${tu==='t'?'tarde':'mañana'}</small></span><span class="es-n">${esc(s.name)}${r||s.noExam?`<small>${[r,s.noExam?'sin examen (evaluación continua)':''].filter(Boolean).join(' · ')}</small>`:''}</span></div>`).join('')}</div></section>`;
 }
+/* días anteriores: lo que tocaba y lo que hiciste (puedes marcar lo que se te olvidó) */
+function pastDays(){const t=today(),ks=new Set(Object.keys(S.frozen).filter(k=>k<t));Object.values(S.done).forEach(k=>{if(typeof k==='string'&&k<t)ks.add(k)});return[...ks].sort()}
+function pastIds(k){return[...new Set([...(S.frozen[k]||[]),...Object.keys(S.done).filter(id=>S.done[id]===k)])]}
+function pastBlock(p,k){
+  const L=pastIds(k).filter(id=>itemOf(p,id)),nd=L.filter(id=>S.done[id]).length;if(!L.length)return'';
+  return`<div class="nday"><h4 class="es-dh"><span>${k===addK(today(),-1)?'Ayer':fd(k,true).replace(/^./,c=>c.toUpperCase())}</span><span class="es-pd">${nd} de ${L.length} hechos</span></h4>
+    <div class="dnotes">${L.map(id=>itemRow(p,id,'past',k)).join('')}</div></div>`;
+}
 function viewAll(){
-  const p=ensureToday(),t=today(),ks=Object.keys(p.days).filter(k=>k>t).sort();
-  return`<header class="hero" style="padding-top:8px"><button class="es-back" data-es="main">‹ Exámenes</button><h1 class="h2">Todo el plan</h1><p class="sum">Hasta el último examen. Cambia los bloques de cualquier día (Nochebuena, un plan…) y el resto se reorganiza.</p></header>
-    <div class="nlist">${ks.map(k=>dayBlock(p,k)).join('')}</div>`;
+  const p=ensureToday(),t=today(),ks=Object.keys(p.days).filter(k=>k>t).sort(),ps=pastDays();
+  const tot=ps.reduce((a,k)=>a+pastIds(k).filter(id=>S.done[id]).length,0);
+  return`<header class="hero" style="padding-top:8px"><button class="es-back" data-es="main">‹ Exámenes</button><h1 class="h2">Todo el plan</h1><p class="sum">Lo que ya has hecho y lo que queda hasta el último examen. Cambia los bloques de cualquier día y el resto se reorganiza.</p></header>
+    ${ps.length?`<section class="card"><div class="es-h"><h3>Días anteriores</h3><span>${bl(tot)} hechos</span></div><p class="es-note">Si se te olvidó marcar algo, márcalo aquí.</p><div class="nlist">${[...ps].reverse().map(k=>pastBlock(p,k)).join('')}</div></section>`:''}
+    <section class="card"><div class="es-h"><h3>Desde hoy</h3></div><div class="nlist">${dayBlock(p,t)}${ks.map(k=>dayBlock(p,k)).join('')}</div></section>`;
 }
 function viewSubjects(){
   return`<header class="hero" style="padding-top:8px"><button class="es-back" data-es="main">‹ Exámenes</button><h1 class="h2">Asignaturas</h1><p class="sum">Toca una para cambiar sus fechas, su dificultad o sus temas.</p></header>
@@ -325,10 +359,11 @@ let pcache=null;
 function cachedPlan(){const k=(S&&S.t)+'|'+today();if(pcache&&pcache.k===k)return pcache.p;const p=ensureToday();pcache={k:(S&&S.t)+'|'+today(),p};return p}
 function dayInfo(k){
   if(!S||!S.horario||S.horario.on===false||!S.subjects.length)return null;
-  const t=today();if(k<t||(S.freeFrom&&k<S.freeFrom))return null;
-  const p=cachedPlan(),ex=p.subs.filter(s=>examOf(s).date===k),ids=p.days[k]||[];
+  const t=today();if(S.freeFrom&&k<S.freeFrom)return null;
+  const p=cachedPlan(),ex=k<t?S.subjects.filter(s=>!s.noExam&&examOf(s).date===k):p.subs.filter(s=>examOf(s).date===k),ids=k<t?pastIds(k).filter(id=>itemOf(p,id)):(p.days[k]||[]);
+  if(k<t&&!ids.length&&!ex.length)return null;
   if(!ids.length&&!ex.length){const last=p.subs.reduce((m,s)=>examOf(s).date>m?examOf(s).date:m,'');return k<=last?{off:true}:null}
-  const items=ids.map(id=>{const it=p.items.get(id),s=subj(it.sid)||{};return{id,sid:it.sid,label:it.label,kind:KL[it.kind]||'',short:short(s),done:!!S.done[id]}});
+  const items=ids.map(id=>{const it=itemOf(p,id),s=subj(it.sid)||{};return{id,sid:it.sid,label:it.label,kind:KL[it.kind]||'',short:short(s),done:!!S.done[id]}});
   return{items,exams:ex.map(s=>({name:short(s),sid:s.id,turno:examOf(s).turno})),win:(S.win||{})[k]||'mt',h:{...HOR0,...S.horario},block:S.block||90};
 }
 
@@ -352,8 +387,9 @@ function click(t){
   if(a==='go'){view.tab='estudio';ui.mode='main';render(true);return true}
   if(a==='start'){S=S||blank();if(!S.subjects.length)S.subjects.push(newSubj());save();ui={mode:'edit',sid:S.subjects[0].id};render(true);return true}
   if(['main','all','subjects','settings'].includes(a)){ui.mode=a;render(true);return true}
-  if(a==='tick'){const id=t.dataset.id;if(S.done[id])delete S.done[id];else{S.done[id]=tk;const m=S.miss[tk];if(m)S.miss[tk]=m.filter(x=>x!==id);
-      if(!(S.frozen[tk]||[]).includes(id))S.frozen[tk]=[...(S.frozen[tk]||[]),id]}
+  if(a==='tick'){const id=t.dataset.id,dk=t.dataset.k||tk;S.dts=S.dts||{};S.dts[id]=Date.now();
+    if(S.done[id])delete S.done[id];else{S.done[id]=dk;const m=S.miss[dk];if(m)S.miss[dk]=m.filter(x=>x!==id);
+      if(!(S.frozen[dk]||[]).includes(id))S.frozen[dk]=[...(S.frozen[dk]||[]),id]}
     save();refresh();return true}
   if(a==='miss'){const id=t.dataset.id,m=new Set(S.miss[tk]||[]);m.has(id)?m.delete(id):m.add(id);S.miss[tk]=[...m];save();refresh();toast(m.has(id)?'Vale: pasa a otro día':'Vuelve a hoy');return true}
   if(a==='more'){const p=plan(),ks=Object.keys(p.days).filter(k=>k>tk).sort();let id=null;for(const k of ks){id=(p.days[k]||[]).find(x=>!S.done[x]&&!p.items.get(x).date);if(id)break}
@@ -396,5 +432,5 @@ document.addEventListener('change',e=>{
 document.addEventListener('input',e=>{if(view.tab==='estudio'&&ui.mode==='edit'&&/^es(Name|Short|Temas)$/.test(e.target.id)){const s=subj(ui.sid);if(s){keepDraft(s);save()}}});
 fromHash();
 window.addEventListener('hashchange',()=>{if((location.hash||'').startsWith('#examenes=')){fromHash();if(typeof cfg!=='undefined'&&cfg)render(true)}});
-return{setState(o){if(!o||!Array.isArray(o.subjects))return false;S={...blank(),...o};LS.set(KEY,S);return true},view:viewTab,card,click,dayInfo,get active(){return!!(S&&S.subjects.length)},_plan:plan,_state:()=>S};
+return{setState(o){if(!o||!Array.isArray(o.subjects))return false;S={...blank(),...o};LS.set(KEY,S);pcache=null;return true},merge,view:viewTab,card,click,dayInfo,get active(){return!!(S&&S.subjects.length)},_plan:plan,_state:()=>S};
 })();
